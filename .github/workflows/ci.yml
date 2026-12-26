@@ -28,26 +28,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
+          - os: ubuntu-26.04
             platform: JVM
             targets: jvmTest
-          - os: ubuntu-24.04
+          - os: ubuntu-26.04
             platform: Android
-            targets: testReleaseUnitTest
-          - os: ubuntu-24.04
+            targets: testAndroidHostTest
+          - os: ubuntu-26.04
             platform: JS
             targets: jsNodeTest jsBrowserTest
-          - os: ubuntu-24.04
+          - os: ubuntu-26.04
             platform: Linux
             targets: compileKotlinLinuxArm64 linuxX64Test
           - os: windows-2025
             platform: Windows
             targets: mingwX64Test
-          - os: macos-15-intel
-            platform: macOS/iOS (x64)
-            targets: macosX64Test iosX64Test
-          - os: macos-15
-            platform: macOS/iOS (arm64)
+          - os: macos-26
+            platform: macOS/iOS
             targets: macosArm64Test iosSimulatorArm64Test
     steps:
       - name: Checkout repository

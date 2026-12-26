@@ -1,5 +1,4 @@
 import org.gradle.internal.os.OperatingSystem
-import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 
 val os: OperatingSystem = OperatingSystem.current()
 
@@ -15,9 +14,12 @@ plugins {
 kotlin {
     jvm()
 
-    androidTarget {
+    android {
+        namespace = "$group.serialization"
+        compileSdk = 36
+        minSdk = 24
         withSourcesJar(true)
-        publishLibraryVariants("release")
+        withHostTest {}
     }
 
     js {
@@ -44,27 +46,17 @@ kotlin {
         useEsModules()
 
         compilerOptions {
-            target.set("es2015")
-            freeCompilerArgs.addAll("-Xes-long-as-bigint")
+            target.set("es2020")
         }
     }
 
-    if (os.isLinux) {
-        linuxX64 {}
-        linuxArm64 {}
-    }
-
-    if (!os.isMacOsX) {
-        mingwX64 {}
-    }
-
-    if (!os.isWindows) {
-        macosX64 {}
-        macosArm64 {}
-        iosArm64 {}
-        iosX64 {}
-        iosSimulatorArm64 {}
-    }
+    linuxX64 {}
+    linuxArm64 {}
+    mingwX64 {}
+    macosArm64 {}
+    iosArm64 {}
+    iosX64 {}
+    iosSimulatorArm64 {}
 
     applyDefaultHierarchyTemplate()
 
@@ -80,12 +72,6 @@ kotlin {
         }
 
         commonTest {
-            languageSettings {
-                compilerOptions {
-                    freeCompilerArgs.add("-Xexpect-actual-classes")
-                }
-            }
-
             dependencies {
                 implementation(libs.kotlin.test)
                 implementation(libs.kotlin.serialization.json)
@@ -98,27 +84,13 @@ kotlin {
     }
 }
 
-android {
-    namespace = "$group.serialization"
-    compileSdk = 35
-    defaultConfig {
-        minSdk = 21
-    }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-    buildFeatures {
-        resValues = false
-    }
-}
-
 tasks.withType<AbstractPublishToMaven>().configureEach {
     mustRunAfter(tasks.withType<Sign>())
 }
 
 tasks.register<Jar>("javadocJar") {
     group = "documentation"
+    description = "Create javadoc JAR"
     archiveClassifier.set("javadoc")
     from(files("README.md"))
 }
@@ -126,7 +98,7 @@ tasks.register<Jar>("javadocJar") {
 dokka {
     moduleName.set("KBigInt Serialization")
     pluginsConfiguration.html {
-        footerMessage.set("(c) 2024-2025 ObserverOfTime")
+        footerMessage.set("(c) 2024-2027 ObserverOfTime")
     }
     dokkaSourceSets.configureEach {
         jdkVersion.set(17)
