@@ -48,7 +48,6 @@ actual class KBigIntTest {
     }
 
     @Test
-    @Suppress("AssignedValueIsNeverRead")
     actual fun testIncDec() {
         var a = KBigInt(2)
         assertEquals(KBigInt(3), ++a)
@@ -77,6 +76,33 @@ actual class KBigIntTest {
     actual fun testNot() {
         assertEquals(KBigInt(-2147483649L), !long)
         assertEquals(KBigInt(2147483649L), -!long)
+    }
+
+    @Test
+    @OptIn(ExperimentalMultiplatform::class)
+    actual fun testModular() {
+        assertEquals(KBigInt(1), KBigInt(10) mod KBigInt(3))
+        assertEquals(KBigInt(2), KBigInt(-10) mod KBigInt(3))
+        assertEquals(KBigInt(0), string mod long)
+        assertEquals(KBigInt("9223372034707292160"), -long mod string)
+        assertFailsWith(ArithmeticException::class) { KBigInt(10) mod KBigInt(0) }
+        assertFailsWith(ArithmeticException::class) { KBigInt(10) mod KBigInt(-2) }
+
+        assertEquals(KBigInt(1024), KBigInt(2).modPow(KBigInt(10), KBigInt("1000000")))
+        assertEquals(KBigInt("4611686018427387904"), long.modPow(KBigInt(2), string))
+        assertEquals(KBigInt(2), KBigInt(-2).modPow(KBigInt(3), KBigInt(10)))
+        assertEquals(KBigInt(2), KBigInt(-2).modPow(KBigInt(-1), KBigInt(5)))
+        assertEquals(KBigInt(0), KBigInt(10).modPow(KBigInt(3), KBigInt(1)))
+        assertFailsWith(ArithmeticException::class) { KBigInt(2).modPow(KBigInt(-1), KBigInt(4)) }
+        assertFailsWith(ArithmeticException::class) { KBigInt(2).modPow(KBigInt(3), KBigInt(0)) }
+
+        assertEquals(KBigInt(4), KBigInt(3).modInverse(KBigInt(11)))
+        assertEquals(KBigInt(3), KBigInt(3).modInverse(KBigInt(4)))
+        assertEquals(KBigInt(2), KBigInt(-2).modInverse(KBigInt(5)))
+        assertEquals(KBigInt(2), long.modInverse(KBigInt(3)))
+        assertEquals(KBigInt(0), KBigInt(5).modInverse(KBigInt(1)))
+        assertFailsWith(ArithmeticException::class) { KBigInt(2).modInverse(KBigInt(4)) }
+        assertFailsWith(ArithmeticException::class) { KBigInt(3).modInverse(KBigInt(0)) }
     }
 
     @Test

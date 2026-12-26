@@ -121,6 +121,63 @@ export function gcd(a, b) {
 }
 
 /**
+ * Compute the value modulo `m`.
+ *
+ * @param {bigint} value
+ * @param {bigint} m
+ * @returns {bigint}
+ */
+export function mod(value, m) {
+    const r = value % m;
+    return r < 0n ? r + m : r;
+}
+
+/**
+ * Raise the value to the `n`-th power modulo `m`.
+ *
+ * @param {bigint} value
+ * @param {bigint} n
+ * @param {bigint} m
+ * @returns {bigint | null}
+ */
+export function modPow(value, n, m) {
+    if (m === 1n) return 0n;
+    let base;
+    if (n < 0n) {
+        base = modInverse(value, m);
+        if (base === null) return null;
+        n = -n;
+    } else {
+        base = mod(value, m);
+    }
+    let result = 1n;
+    while (n > 0n) {
+        if (n & 1n) result = result * base % m;
+        base = base * base % m;
+        n >>= 1n;
+    }
+    return result;
+}
+
+/**
+ * Compute the modular multiplicative inverse of the value.
+ *
+ * @param {bigint} value
+ * @param {bigint} m
+ * @returns {bigint | null}
+ */
+export function modInverse(value, m) {
+    if (m === 1n) return 0n;
+    let r0 = mod(value, m), r1 = m, s0 = 1n, s1 = 0n;
+    while (r1 !== 0n) {
+        const q = r0 / r1;
+        [r0, r1] = [r1, r0 - q * r1];
+        [s0, s1] = [s1, s0 - q * s1];
+    }
+    return r0 === 1n ? mod(s0, m) : null;
+}
+
+/**
  * Raise the value to the `n`-th power.
  *
  * @param {bigint} value

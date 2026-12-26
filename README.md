@@ -20,19 +20,15 @@ Kotlin Multiplatform BigInteger library.
 |:--------:|:--------------------------------:|
 |   JVM    |   [BigInteger][BigInteger-JVM]   |
 | Android  | [BigInteger][BigInteger-Android] |
-|    JS    |      [BigInt][]<sup>*</sup>      |
+|    JS    |            [BigInt][]            |
 |  Native  |          [LibTomMath][]          |
-|   WASM   |        _Not implemented_         |
+|   Wasm   |        _Not implemented_         |
 
 
 [BigInteger-JVM]: https://docs.oracle.com/javase/17/docs/api/java.base/java/math/BigInteger.html
 [BigInteger-Android]: https://developer.android.com/reference/java/math/BigInteger
 [BigInt]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/BigInt
-[LibTomMath]: https://github.com/libtom/libtommath/tree/master
-
-<sup>*</sup> Kotlin/JS does not fully support `BigInt` ([KT-48980]).
-
-[KT-48980]: https://youtrack.jetbrains.com/issue/KT-48980/
+[LibTomMath]: https://github.com/libtom/libtommath/tree/develop
 
 ## Motivation
 

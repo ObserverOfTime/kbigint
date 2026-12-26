@@ -239,7 +239,7 @@ actual class KBigInt private constructor(private var value: mp_int) : Comparable
      */
     @ObjCName("increment")
     actual operator fun inc() = apply {
-        mp_incr(value.ptr).check()
+        mp_add_d(value.ptr, 1u, value.ptr).check()
     }
 
     /**
@@ -249,7 +249,7 @@ actual class KBigInt private constructor(private var value: mp_int) : Comparable
      */
     @ObjCName("decrement")
     actual operator fun dec() = apply {
-        mp_decr(value.ptr).check()
+        mp_sub_d(value.ptr, 1u, value.ptr).check()
     }
 
     /**
@@ -320,6 +320,58 @@ actual class KBigInt private constructor(private var value: mp_int) : Comparable
         val remainder = alloc<mp_int>()
         mp_div(value.ptr, other.value.ptr, quotient.ptr, remainder.ptr).check()
         Pair(KBigInt(quotient.ptr), KBigInt(remainder.ptr))
+    }
+
+    /**
+     * Compute the value modulo [m].
+     *
+     * @since 0.6.0
+     * @throws [ArithmeticException] if [m] is not positive
+     * @throws [IllegalStateException] if the operation fails
+     */
+    @Throws(ArithmeticException::class)
+    actual infix fun mod(m: KBigInt) = memScoped {
+        if (m.sign != 1) throw ArithmeticException("Non-positive modulus")
+        val result = alloc<mp_int>()
+        mp_mod(value.ptr, m.value.ptr, result.ptr).check()
+        KBigInt(result.ptr)
+    }
+
+    /**
+     * Raise the value to the [n]-th power modulo [m].
+     *
+     * @since 0.6.0
+     * @throws [ArithmeticException] if [m] is not positive, or [n] is
+     *                               negative and the value is not invertible
+     * @throws [IllegalStateException] if the operation fails
+     */
+    @Throws(ArithmeticException::class)
+    actual fun modPow(n: KBigInt, m: KBigInt) = memScoped {
+        if (m.sign != 1) throw ArithmeticException("Non-positive modulus")
+        val result = alloc<mp_int>()
+        when (val err = mp_exptmod(value.ptr, n.value.ptr, m.value.ptr, result.ptr)) {
+            mp_err.MP_OKAY -> KBigInt(result.ptr)
+            mp_err.MP_VAL -> throw ArithmeticException("Non-invertible number")
+            else -> throw IllegalStateException(mp_error_to_string(err)?.toKString())
+        }
+    }
+
+    /**
+     * Compute the multiplicative inverse of the value modulo [m].
+     *
+     * @since 0.6.0
+     * @throws [ArithmeticException] if [m] is not positive or the value is not invertible
+     * @throws [IllegalStateException] if the operation fails
+     */
+    @Throws(ArithmeticException::class)
+    actual fun modInverse(m: KBigInt) = memScoped {
+        if (m.sign != 1) throw ArithmeticException("Non-positive modulus")
+        val result = alloc<mp_int>()
+        when (val err = mp_invmod(value.ptr, m.value.ptr, result.ptr)) {
+            mp_err.MP_OKAY -> KBigInt(result.ptr)
+            mp_err.MP_VAL -> throw ArithmeticException("Non-invertible number")
+            else -> throw IllegalStateException(mp_error_to_string(err)?.toKString())
+        }
     }
 
     /**
@@ -495,10 +547,10 @@ actual class KBigInt private constructor(private var value: mp_int) : Comparable
      */
     actual fun toString(radix: Int): String {
         val arena = Arena()
-        val size = arena.alloc<IntVar>()
+        val size = arena.alloc<ULongVar>()
         mp_radix_size(value.ptr, radix, size.ptr).check()
-        val result = arena.allocArray<ByteVar>(size.value)
-        mp_to_radix(value.ptr, result, size.value.toULong(), null, radix).check()
+        val result = arena.allocArray<ByteVar>(size.value.toInt())
+        mp_to_radix(value.ptr, result, size.value, null, radix).check()
         val string = result.toKString()
         arena.clear()
         return string

@@ -15,7 +15,6 @@ actual class KBigInt private constructor(@JsExternalArgument private var value: 
 
     /** Convert a [Long] to a [KBigInt]. */
     @JsName("fromBigInt")
-    @Suppress("NON_EXPORTABLE_TYPE")
     actual constructor(number: Long) : this(BigInt(number))
 
     /**
@@ -152,14 +151,53 @@ actual class KBigInt private constructor(@JsExternalArgument private var value: 
      * @since 0.5.0
      * @return a `(quotient, remainder)` pair
      */
-    @JsName("_divideAndRemainder")
-    @Suppress("NON_EXPORTABLE_TYPE")
     actual fun divRem(other: KBigInt): Pair<KBigInt, KBigInt> {
         val a = this.value
         val b = other.value
         val quotient = js("a / b").unsafeCast<BigInt>()
         val remainder = js("a % b").unsafeCast<BigInt>()
         return Pair(KBigInt(quotient), KBigInt(remainder))
+    }
+
+    /**
+     * Compute the value modulo [m].
+     *
+     * @since 0.6.0
+     * @throws [ArithmeticException] if [m] is not positive
+     */
+    @ExperimentalMultiplatform
+    actual infix fun mod(m: KBigInt): KBigInt {
+        if (m.sign != 1) throw ArithmeticException("Non-positive modulus")
+        return KBigInt(KBigIntUtils.mod(value, m.value))
+    }
+
+    /**
+     * Raise the value to the [n]-th power modulo [m].
+     *
+     * @since 0.6.0
+     * @throws [ArithmeticException] if [m] is not positive, or [n] is
+     *                               negative and the value is not invertible
+     */
+    @ExperimentalMultiplatform
+    actual fun modPow(n: KBigInt, m: KBigInt): KBigInt {
+        if (m.sign != 1) throw ArithmeticException("Non-positive modulus")
+        val result = KBigIntUtils.modPow(value, n.value, m.value)
+            ?: throw ArithmeticException("Non-invertible number")
+        return KBigInt(result)
+    }
+
+    /**
+     * Compute the multiplicative inverse of the value modulo [m].
+     *
+     * @since 0.6.0
+     * @throws [ArithmeticException] if [m] is not positive or the value is not invertible
+     */
+    @ExperimentalMultiplatform
+    actual fun modInverse(m: KBigInt): KBigInt {
+        if (m.sign != 1) throw ArithmeticException("Non-positive modulus")
+        val result = KBigIntUtils.modInverse(value, m.value)
+            ?: throw ArithmeticException("Non-invertible number")
+        return KBigInt(result)
     }
 
     /**

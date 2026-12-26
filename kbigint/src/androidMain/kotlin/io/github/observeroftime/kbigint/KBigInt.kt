@@ -114,7 +114,7 @@ actual class KBigInt private constructor(private var value: BigInteger) : Compar
      */
     @JvmName("divideAndRemainder")
     actual fun divRem(other: KBigInt): Pair<KBigInt, KBigInt> {
-        val (quotient, remainder) = value.divideAndRemainder(other.value)
+        val [quotient, remainder] = value.divideAndRemainder(other.value)
         return Pair(KBigInt(quotient), KBigInt(remainder))
     }
 
@@ -195,9 +195,11 @@ actual class KBigInt private constructor(private var value: BigInteger) : Compar
                 -1 -> {
                     low = mid + BigInteger.ONE
                 }
+
                 1 -> {
                     high = mid - BigInteger.ONE
                 }
+
                 else -> {
                     high = mid
                     break
@@ -222,6 +224,34 @@ actual class KBigInt private constructor(private var value: BigInteger) : Compar
             throw ArithmeticException("Negative KBigInt")
         return KBigInt(value.sqrt())
     }
+
+    /**
+     * Compute the value modulo [m].
+     *
+     * @since 0.6.0
+     * @throws [ArithmeticException] if [m] is not positive
+     */
+    @Throws(ArithmeticException::class)
+    actual infix fun mod(m: KBigInt) = KBigInt(value.mod(m.value))
+
+    /**
+     * Raise the value to the [n]-th power modulo [m].
+     *
+     * @since 0.6.0
+     * @throws [ArithmeticException] if [m] is not positive, or [n] is
+     *                               negative and the value is not invertible
+     */
+    @Throws(ArithmeticException::class)
+    actual fun modPow(n: KBigInt, m: KBigInt) = KBigInt(value.modPow(n.value, m.value))
+
+    /**
+     * Compute the multiplicative inverse of the value modulo [m].
+     *
+     * @since 0.6.0
+     * @throws [ArithmeticException] if [m] is not positive or the value is not invertible
+     */
+    @Throws(ArithmeticException::class)
+    actual fun modInverse(m: KBigInt) = KBigInt(value.modInverse(m.value))
 
     /** Compute the two's-complement of the value. */
     @Deprecated("Use the not operator instead", ReplaceWith("!this"))
