@@ -1,5 +1,6 @@
 import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsEnvSpec
 import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsPlugin
+import org.jetbrains.kotlin.gradle.targets.js.npm.tasks.KotlinNpmInstallTask
 
 plugins {
     alias(libs.plugins.kotlin.mpp) apply false
@@ -40,11 +41,15 @@ dokka {
         includes.from("README.md")
     }
     pluginsConfiguration.html {
-        footerMessage.set("(c) 2024-2025 ObserverOfTime")
+        footerMessage.set("(c) 2024-2027 ObserverOfTime")
     }
 }
 
+tasks.withType<KotlinNpmInstallTask>().configureEach {
+    args.add("--allow-git=all")
+}
+
 tasks.wrapper {
-    gradleVersion = "8.14.3"
+    gradleVersion = "9.9.4"
     distributionType = Wrapper.DistributionType.BIN
 }

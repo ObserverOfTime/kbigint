@@ -1,19 +1,80 @@
-import java.io.ByteArrayOutputStream
+import java.io.OutputStream.nullOutputStream
 import org.gradle.internal.os.OperatingSystem
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.jetbrains.kotlin.gradle.tasks.CInteropProcess
+import org.jetbrains.kotlin.konan.target.HostManager
+import org.jetbrains.kotlin.konan.target.PlatformManager
 
 val os: OperatingSystem = OperatingSystem.current()
 val libsDir = layout.buildDirectory.get().dir("tmp").dir("libs")
 val libtommathDir = projectDir.resolve("src/nativeInterop/libtommath")
 
-interface InjectedExecOps {
-    @get:Inject val execOps: ExecOperations
-}
+inline val File.unixPath: String
+    get() = if (!os.isWindows) path else path.replace(File.separatorChar, '/')
 
 fun KotlinNativeTarget.libtommath() {
-    compilations.configureEach {
-        cinterops.create("tommath") {
+    val suffix = name.replaceFirstChar(Char::uppercaseChar)
+    val buildDir = layout.buildDirectory.dir("cmake/${konanTarget.name}")
+    val libDir = libsDir.dir(konanTarget.name).asFile
+
+    val configureLibtommath = tasks.register<Exec>("configureLibtommath$suffix") {
+        group = "build"
+        description = "Configure the static library for ${konanTarget.name}"
+        executable = "cmake"
+        standardOutput = nullOutputStream()
+
+        onlyIf { HostManager().isEnabled(konanTarget) }
+
+        dependsOn("downloadKotlinNativeDistribution")
+
+        val konanHome = project.extra["konanHome"] as String
+        inputs.property("konanHome", konanHome)
+        inputs.file(libtommathDir.resolve("CMakeLists.txt"))
+        outputs.file(buildDir.map { it.file("CMakeCache.txt") })
+
+        doFirst {
+            val platform = PlatformManager(konanHome).platform(konanTarget)
+            val llvmDir = File(platform.absoluteLlvmHome, "bin")
+            val cFlags = platform.clang.clangArgs + listOf("-DMP_NO_FILE", "-DMP_USE_ENUMS")
+            val exe = if (os.isWindows) ".exe" else ""
+
+            args("-S", libtommathDir.unixPath, "-B", buildDir.get().asFile.unixPath)
+            args("-G", "Ninja", "-DCMAKE_BUILD_TYPE=RelWithDebInfo")
+            args("-DCMAKE_C_COMPILER=" + llvmDir.resolve("clang$exe").unixPath)
+            args("-DCMAKE_AR=" + llvmDir.resolve("llvm-ar$exe").unixPath)
+            args("-DCMAKE_C_FLAGS=" + cFlags.joinToString(" "))
+            args("-DBUILD_SHARED_LIBS=OFF")
+            args("-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY")
+            args("-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY=" + libDir.unixPath)
+            if (konanTarget.family.isAppleFamily) {
+                args("-DCMAKE_OSX_SYSROOT=" + platform.absoluteTargetSysRoot)
+                args("-DCMAKE_OSX_DEPLOYMENT_TARGET=")
+            }
+        }
+    }
+
+    val buildLibtommath = tasks.register<Exec>("buildLibtommath$suffix") {
+        group = "build"
+        description = "Build the static library for ${konanTarget.name}"
+        executable = "cmake"
+        standardOutput = nullOutputStream()
+
+        onlyIf { HostManager().isEnabled(konanTarget) }
+
+        args("--build", buildDir.get().asFile.unixPath)
+
+        inputs.files(configureLibtommath)
+        inputs.files(fileTree(libtommathDir) { include("*.c", "*.h") })
+        outputs.file(libDir.resolve("libtommath.a"))
+    }
+
+    tasks.withType<CInteropProcess>().configureEach {
+        if (konanTarget == this@libtommath.konanTarget)
+            inputs.files(buildLibtommath)
+    }
+
+    compilations.named("main") {
+        cinterops.register("tommath") {
             includeDirs.allHeaders(libtommathDir)
             extraOpts("-libraryPath", libsDir.dir(konanTarget.name))
         }
@@ -31,9 +92,12 @@ plugins {
 kotlin {
     jvm()
 
-    androidTarget {
+    android {
+        namespace = group.toString()
+        compileSdk = 36
+        minSdk = 24
         withSourcesJar(true)
-        publishLibraryVariants("release")
+        withHostTest {}
     }
 
     js {
@@ -60,40 +124,28 @@ kotlin {
         useEsModules()
 
         compilerOptions {
-            target.set("es2015")
-            freeCompilerArgs.addAll("-Xes-long-as-bigint")
+            target.set("es2020")
         }
     }
 
-    if (os.isLinux) {
-        linuxX64 { libtommath() }
-        linuxArm64 { libtommath() }
-    }
-
-    if (!os.isMacOsX) {
-        mingwX64 { libtommath() }
-    }
-
-    if (!os.isWindows) {
-        macosArm64 { libtommath() }
-        macosX64 { libtommath() }
-        iosArm64 { libtommath() }
-        iosX64 { libtommath() }
-        iosSimulatorArm64 { libtommath() }
-    }
+    linuxX64 { libtommath() }
+    linuxArm64 { libtommath() }
+    mingwX64 { libtommath() }
+    macosArm64 { libtommath() }
+    iosArm64 { libtommath() }
+    iosX64 { libtommath() }
+    iosSimulatorArm64 { libtommath() }
 
     applyDefaultHierarchyTemplate()
 
     jvmToolchain(17)
 
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
     sourceSets {
         commonMain {
-            languageSettings {
-                compilerOptions {
-                    freeCompilerArgs.add("-Xexpect-actual-classes")
-                }
-            }
-
             dependencies {
                 implementation(libs.kotlin.stdlib)
             }
@@ -108,273 +160,6 @@ kotlin {
         jsMain {
             resources.srcDir(file("src/javascript"))
         }
-
-        jsTest {
-            resources.srcDir(file("src/javascript"))
-        }
-    }
-}
-
-android {
-    namespace = group.toString()
-    compileSdk = 35
-    defaultConfig {
-        minSdk = 21
-    }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-    buildFeatures {
-        resValues = false
-    }
-}
-
-if (os.isLinux) {
-    tasks.getByName<CInteropProcess>("cinteropTommathLinuxX64") {
-        val execOps = project.objects.newInstance<InjectedExecOps>().execOps
-
-        doFirst {
-            execOps.exec {
-                executable = "make"
-                workingDir = libtommathDir
-                args("clean", "libtommath.a")
-
-                environment["ARFLAGS"] = "rcs"
-                environment["CFLAGS"] = "-O2 -DMP_NO_FILE -DMP_USE_ENUMS"
-            }
-
-            copy {
-                from(libtommathDir.resolve("libtommath.a"))
-                into(libsDir.dir(konanTarget.name))
-            }
-        }
-    }
-
-    tasks.getByName<CInteropProcess>("cinteropTommathLinuxArm64") {
-        val execOps = project.objects.newInstance<InjectedExecOps>().execOps
-
-        outputs.file(libsDir.dir(konanTarget.name).file("libtommath.a"))
-
-        doFirst {
-            execOps.exec {
-                executable = "make"
-                workingDir = libtommathDir
-                args("clean", "libtommath.a")
-
-                environment["ARFLAGS"] = "rcs"
-                environment["CFLAGS"] = "-O2 -DMP_NO_FILE -DMP_USE_ENUMS"
-                environment["CROSS_COMPILE"] = "aarch64-linux-gnu-"
-            }
-
-            copy {
-                from(libtommathDir.resolve("libtommath.a"))
-                into(libsDir.dir(konanTarget.name))
-            }
-        }
-    }
-
-    tasks.getByName<CInteropProcess>("cinteropTommathMingwX64") {
-        val execOps = project.objects.newInstance<InjectedExecOps>().execOps
-
-        outputs.file(libsDir.dir(konanTarget.name).file("libtommath.a"))
-
-        doFirst {
-            execOps.exec {
-                executable = "make"
-                workingDir = libtommathDir
-                args("clean", "libtommath.a")
-
-                environment["ARFLAGS"] = "rcs"
-                environment["CFLAGS"] = "-O2 -DMP_NO_FILE -DMP_USE_ENUMS" +
-                    " -Wno-expansion-to-defined -Wno-declaration-after-statement -Wno-bad-function-cast"
-                environment["CROSS_COMPILE"] = "x86_64-w64-mingw32-"
-            }
-
-            copy {
-                from(libtommathDir.resolve("libtommath.a"))
-                into(libsDir.dir(konanTarget.name))
-            }
-        }
-    }
-} else if (os.isWindows) {
-    tasks.getByName<CInteropProcess>("cinteropTommathMingwX64") {
-        val execOps = project.objects.newInstance<InjectedExecOps>().execOps
-
-        outputs.file(libsDir.dir(konanTarget.name).file("libtommath.a"))
-
-        doFirst {
-            execOps.exec {
-                executable = "make"
-                workingDir = libtommathDir
-                args("clean", "libtommath.a")
-
-                environment["ARFLAGS"] = "rcs"
-                environment["CFLAGS"] = "-O2 -DMP_NO_FILE -DMP_USE_ENUMS" +
-                    " -Wno-expansion-to-defined -Wno-declaration-after-statement -Wno-bad-function-cast"
-                environment["CC"] = "gcc"
-            }
-
-            copy {
-                from(libtommathDir.resolve("libtommath.a"))
-                into(libsDir.dir(konanTarget.name))
-            }
-        }
-    }
-} else if (os.isMacOsX) {
-    tasks.getByName<CInteropProcess>("cinteropTommathMacosX64") {
-        val execOps = project.objects.newInstance<InjectedExecOps>().execOps
-
-        outputs.file(libsDir.dir(konanTarget.name).file("libtommath.a"))
-
-        doFirst {
-            val output = ByteArrayOutputStream()
-            execOps.exec {
-                standardOutput = output
-                commandLine("xcrun", "--sdk", "macosx", "--show-sdk-path")
-            }
-            val sysroot = output.use { it.toString().trimEnd() }
-
-            execOps.exec {
-                executable = "make"
-                workingDir = libtommathDir
-                args("clean", "libtommath.a")
-
-                environment["ARFLAGS"] = "rcs"
-                environment["CFLAGS"] = "-O2 -DMP_NO_FILE -DMP_USE_ENUMS" +
-                    " --target=x86_64-apple-macos -isysroot $sysroot -Wno-unused-but-set-variable"
-                environment["CC"] = "clang"
-            }
-
-            copy {
-                from(libtommathDir.resolve("libtommath.a"))
-                into(libsDir.dir(konanTarget.name))
-            }
-        }
-    }
-
-    tasks.getByName<CInteropProcess>("cinteropTommathMacosArm64") {
-        val execOps = project.objects.newInstance<InjectedExecOps>().execOps
-
-        outputs.file(libsDir.dir(konanTarget.name).file("libtommath.a"))
-
-        doFirst {
-            val output = ByteArrayOutputStream()
-            execOps.exec {
-                standardOutput = output
-                commandLine("xcrun", "--sdk", "macosx", "--show-sdk-path")
-            }
-            val sysroot = output.use { it.toString().trimEnd() }
-
-            execOps.exec {
-                executable = "make"
-                workingDir = libtommathDir
-                args("clean", "libtommath.a")
-
-                environment["ARFLAGS"] = "rcs"
-                environment["CFLAGS"] = "-O2 -DMP_NO_FILE -DMP_USE_ENUMS" +
-                    " --target=arm64-apple-macos -isysroot $sysroot -Wno-unused-but-set-variable"
-                environment["CC"] = "clang"
-            }
-
-            copy {
-                from(libtommathDir.resolve("libtommath.a"))
-                into(libsDir.dir(konanTarget.name))
-            }
-        }
-    }
-
-    tasks.getByName<CInteropProcess>("cinteropTommathIosArm64") {
-        val execOps = project.objects.newInstance<InjectedExecOps>().execOps
-
-        outputs.file(libsDir.dir(konanTarget.name).file("libtommath.a"))
-
-        doFirst {
-            val output = ByteArrayOutputStream()
-            execOps.exec {
-                standardOutput = output
-                commandLine("xcrun", "--sdk", "iphoneos", "--show-sdk-path")
-            }
-            val sysroot = output.use { it.toString().trimEnd() }
-
-            execOps.exec {
-                executable = "make"
-                workingDir = libtommathDir
-                args("clean", "libtommath.a")
-
-                environment["ARFLAGS"] = "rcs"
-                environment["CFLAGS"] = "-O2 -DMP_NO_FILE -DMP_USE_ENUMS" +
-                    " --target=arm64-apple-ios -isysroot $sysroot -Wno-unused-but-set-variable"
-                environment["CC"] = "clang"
-            }
-
-            copy {
-                from(libtommathDir.resolve("libtommath.a"))
-                into(libsDir.dir(konanTarget.name))
-            }
-        }
-    }
-
-    tasks.getByName<CInteropProcess>("cinteropTommathIosX64") {
-        val execOps = project.objects.newInstance<InjectedExecOps>().execOps
-
-        outputs.file(libsDir.dir(konanTarget.name).file("libtommath.a"))
-
-        doFirst {
-            val output = ByteArrayOutputStream()
-            execOps.exec {
-                standardOutput = output
-                commandLine("xcrun", "--sdk", "iphonesimulator", "--show-sdk-path")
-            }
-            val sysroot = output.use { it.toString().trimEnd() }
-
-            execOps.exec {
-                executable = "make"
-                workingDir = libtommathDir
-                args("clean", "libtommath.a")
-
-                environment["ARFLAGS"] = "rcs"
-                environment["CFLAGS"] = "-O2 -DMP_NO_FILE -DMP_USE_ENUMS" +
-                    " --target=x86_64-apple-ios-simulator -isysroot $sysroot -Wno-unused-but-set-variable"
-                environment["CC"] = "clang"
-            }
-
-            copy {
-                from(libtommathDir.resolve("libtommath.a"))
-                into(libsDir.dir(konanTarget.name))
-            }
-        }
-    }
-
-    tasks.getByName<CInteropProcess>("cinteropTommathIosSimulatorArm64") {
-        val execOps = project.objects.newInstance<InjectedExecOps>().execOps
-
-        outputs.file(libsDir.dir(konanTarget.name).file("libtommath.a"))
-
-        doFirst {
-            val output = ByteArrayOutputStream()
-            execOps.exec {
-                standardOutput = output
-                commandLine("xcrun", "--sdk", "iphonesimulator", "--show-sdk-path")
-            }
-            val sysroot = output.use { it.toString().trimEnd() }
-
-            execOps.exec {
-                executable = "make"
-                workingDir = libtommathDir
-                args("clean", "libtommath.a")
-
-                environment["ARFLAGS"] = "rcs"
-                environment["CFLAGS"] = "-O2 -DMP_NO_FILE -DMP_USE_ENUMS" +
-                    " --target=arm64-apple-ios-simulator -isysroot $sysroot -Wno-unused-but-set-variable"
-                environment["CC"] = "clang"
-            }
-
-            copy {
-                from(libtommathDir.resolve("libtommath.a"))
-                into(libsDir.dir(konanTarget.name))
-            }
-        }
     }
 }
 
@@ -384,29 +169,15 @@ tasks.withType<AbstractPublishToMaven>().configureEach {
 
 tasks.register<Jar>("javadocJar") {
     group = "documentation"
-    group = "documentation"
+    description = "Create javadoc JAR"
     archiveClassifier.set("javadoc")
     from(files("README.md"))
-}
-
-tasks.whenTaskAdded {
-    if (name.endsWith("TestCinterop-tommathKlib")) {
-        dependsOn(
-            name.replace("""([a-zA-Z]+)(X64|Arm64).+""".toRegex()) { match ->
-                buildString {
-                    append("cinteropTestTommath")
-                    append(match.groupValues[1].replaceFirstChar(Char::uppercase))
-                    append(match.groupValues[2])
-                }
-            }
-        )
-    }
 }
 
 dokka {
     moduleName.set("KBigInt")
     pluginsConfiguration.html {
-        footerMessage.set("(c) 2024-2025 ObserverOfTime")
+        footerMessage.set("(c) 2024-2027 ObserverOfTime")
     }
     dokkaSourceSets.configureEach {
         jdkVersion.set(17)

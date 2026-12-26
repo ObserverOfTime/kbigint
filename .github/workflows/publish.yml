@@ -11,7 +11,7 @@ concurrency:
 jobs:
   build:
     runs-on: ${{matrix.os}}
-    name: Build ${{matrix.platform}}${{matrix.arch != '' && format(' ({0})', matrix.arch) || ''}} packages
+    name: Build ${{matrix.platform}} packages
     strategy:
       fail-fast: false
       matrix:
@@ -24,7 +24,7 @@ jobs:
             targets: publishJvmPublicationToLocalRepository
           - os: ubuntu-24.04
             platform: Android
-            targets: publishAndroidReleasePublicationToLocalRepository
+            targets: publishAndroidPublicationToLocalRepository
           - os: ubuntu-24.04
             platform: JS
             targets: publishJsPublicationToLocalRepository
@@ -33,22 +33,16 @@ jobs:
             targets: >-
               publishLinuxX64PublicationToLocalRepository
               publishLinuxArm64PublicationToLocalRepository
-          - os: windows-2025
+          - os: windows-2022
             platform: Windows
             targets: publishMingwX64PublicationToLocalRepository
-          - os: macos-15-intel
-            platform: macOS/iOS
-            arch: x64
-            targets: >-
-              publishMacosX64PublicationToLocalRepository
-              publishIosX64PublicationToLocalRepository
           - os: macos-15
             platform: macOS/iOS
-            arch: arm64
             targets: >-
               publishMacosArm64PublicationToLocalRepository
               publishIosArm64PublicationToLocalRepository
               publishIosSimulatorArm64PublicationToLocalRepository
+              publishIosX64PublicationToLocalRepository
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -64,8 +58,8 @@ jobs:
             gradle/libs.versions.toml
             gradle/wrapper/gradle-wrapper.properties
       - name: Set up cross compilation
-        run: sudo apt-get install -qy {binutils,gcc}-aarch64-linux-gnu gcc-mingw-w64-x86-64-posix
-        if: matrix.platform == 'Linux' || matrix.platform == 'common'
+        run: sudo apt-get install -qy {binutils,gcc}-aarch64-linux-gnu
+        if: matrix.platform == 'Linux'
       - name: Get the cache versions
         id: versions
         shell: sh
@@ -93,7 +87,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: kbigint-${{matrix.platform == 'macOS/iOS' && format('macOS-iOS-{0}', matrix.arch) || matrix.platform}}
+          name: kbigint-${{matrix.platform == 'macOS/iOS' && 'macOS-iOS' || matrix.platform}}
           path: |
             build/repo/**
             !build/repo/**/maven-metadata.*
