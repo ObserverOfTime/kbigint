@@ -140,6 +140,31 @@ expect class KBigInt : Comparable<KBigInt> {
      */
     fun sqrt(): KBigInt
 
+    /**
+     * Compute the value modulo [m].
+     *
+     * @since 0.6.0
+     * @throws [ArithmeticException] if [m] is not positive
+     */
+    infix fun mod(m: KBigInt): KBigInt
+
+    /**
+     * Raise the value to the [n]-th power modulo [m].
+     *
+     * @since 0.6.0
+     * @throws [ArithmeticException] if [m] is not positive, or [n] is
+     *                               negative and the value is not invertible
+     */
+    fun modPow(n: KBigInt, m: KBigInt): KBigInt
+
+    /**
+     * Compute the multiplicative inverse of the value modulo [m].
+     *
+     * @since 0.6.0
+     * @throws [ArithmeticException] if [m] is not positive or the value is not invertible
+     */
+    fun modInverse(m: KBigInt): KBigInt
+
     /** Compute the two's-complement of the value. */
     @Deprecated("Use the not operator instead", ReplaceWith("!this"))
     fun inv(): KBigInt
