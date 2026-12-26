@@ -21,9 +21,14 @@ actual class KBigInt private constructor(@JsExternalArgument private var value: 
      * Convert a [ByteArray] to a [KBigInt].
      *
      * @since 0.3.0
+     * @throws [IllegalArgumentException] if the array is empty
      */
     @JsName("fromBuffer")
-    actual constructor(bytes: ByteArray) : this(BigInt(KBigIntUtils.fromByteArray(bytes)))
+    @Suppress("detekt:UseRequire")
+    actual constructor(bytes: ByteArray) : this(
+        if (bytes.isNotEmpty()) BigInt(KBigIntUtils.fromByteArray(bytes))
+        else throw IllegalArgumentException("Empty array")
+    )
 
     /**
      * The sign of the value.

@@ -55,27 +55,21 @@ actual class KBigInt private constructor(private var value: mp_int) : Comparable
     }
 
     /**
-     * Convert a [Long] to a [KBigInt].
+     * Convert a [ByteArray] to a [KBigInt].
      *
      * @since 0.3.0
+     * @throws [IllegalArgumentException] if the array is empty
      * @throws [IllegalStateException] if the operation fails
      */
     actual constructor(bytes: ByteArray) : this() {
-        val size = bytes.size + 1
-        val sign = if (bytes.any { it < 0 }) 1 else 0
-        // XXX: libtommath expects bytes in this format
-        val copy = ByteArray(size) {
-            when {
-                it == 0 -> sign.toByte()
-                sign == 0 -> bytes[it - 1]
-                bytes[it - 1] <= 0 -> bytes[it - 1].inv()
-                else -> bytes[it - 1].unaryMinus().toByte()
-            }
-        }
+        require(bytes.isNotEmpty()) { "Empty array" }
+        val negative = bytes[0] < 0
+        val magnitude = if (negative) ByteArray(bytes.size) { bytes[it].inv() } else bytes
         memScoped {
-            val array = allocArrayOf(copy).reinterpret<UByteVar>()
-            mp_from_sbin(value.ptr, array, size.toULong()).check()
+            val array = allocArrayOf(magnitude).reinterpret<UByteVar>()
+            mp_from_ubin(value.ptr, array, magnitude.size.convert()).check()
         }
+        if (negative) mp_complement(value.ptr, value.ptr).check()
     }
 
     /**
@@ -101,7 +95,7 @@ actual class KBigInt private constructor(private var value: mp_int) : Comparable
             memScoped {
                 val result = alloc<mp_int>()
                 mp_complement(value.ptr, result.ptr).check()
-                mp_count_bits(result.ptr)
+                mp_count_bits(result.ptr).also { mp_clear(result.ptr) }
             }
         }
 
@@ -523,20 +517,15 @@ actual class KBigInt private constructor(private var value: mp_int) : Comparable
      * @since 0.3.0
      * @throws [IllegalStateException] if the operation fails
      */
-    actual fun toByteArray(): ByteArray = memScoped {
-        val size = mp_sbin_size(value.ptr)
-        val array = allocArray<UByteVar>(size.toInt())
-        mp_to_sbin(value.ptr, array, size, null).check()
-        val sign = array[0].toInt()
-        ByteArray(size.toInt() - 1) {
-            val byte = array[it + 1].toByte()
-            when {
-                sign == 0 -> byte
-                byte > 0 -> byte.inv()
-                byte.toInt() == -1 -> 0
-                else -> byte.unaryMinus().toByte()
-            }
+    actual fun toByteArray(): ByteArray {
+        val source = if (sign < 0) !this else this
+        val bytes = ByteArray(source.bitLength / 8 + 1)
+        val offset = bytes.size - mp_ubin_size(source.value.ptr).toInt()
+        bytes.usePinned {
+            val start = it.addressOf(0).reinterpret<UByteVar>() + offset
+            mp_to_ubin(source.value.ptr, start, (bytes.size - offset).convert(), null).check()
         }
+        return if (sign < 0) ByteArray(bytes.size) { bytes[it].inv() } else bytes
     }
 
     /**
@@ -549,7 +538,7 @@ actual class KBigInt private constructor(private var value: mp_int) : Comparable
         val arena = Arena()
         val size = arena.alloc<ULongVar>()
         mp_radix_size(value.ptr, radix, size.ptr).check()
-        val result = arena.allocArray<ByteVar>(size.value.toInt())
+        val result = arena.allocArray<ByteVar>(size.value.convert())
         mp_to_radix(value.ptr, result, size.value, null, radix).check()
         val string = result.toKString()
         arena.clear()

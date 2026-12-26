@@ -19,17 +19,13 @@ export function sign(value) {
 export function bitLength(value) {
     if (value < 0n) value = ~value;
     if (value === 0n) return 0;
-
     let low = 0n, high = 1n;
-
     while ((value >> high) !== 0n) high <<= 1n;
-
     while (high - low > 1n) {
         const mid = (low + high) >> 1n;
         if ((value >> mid) !== 0n) low = mid;
         else high = mid;
     }
-
     return Number(low) + 1;
 }
 
@@ -38,7 +34,6 @@ export function bitLength(value) {
  *
  * @param {bigint} value
  * @returns {number}
- * @see https://stackoverflow.com/a/72518920/21974435
  */
 export function bitCount(value) {
     let n = (value >= 0n ? value : ~value), bits;
@@ -67,7 +62,6 @@ export function root(value, n) {
     if (value === 0n || value === 1n) return value;
     const x = abs(value);
     let low = 0n, high = x, mid;
-
     while (low <= high) {
         mid = (low + high) / 2n;
         switch (cmp(mid ** n, x)) {
@@ -81,7 +75,6 @@ export function root(value, n) {
                 return value < 0n ? -mid : mid;
         }
     }
-
     return value < 0n ? -high : high;
 }
 
@@ -199,7 +192,6 @@ export function log(value, b) {
     const guess = ((bitLength(value) - 1) / Math.log2(b)) | 0;
     const base = BigInt(b)
     const lowerBound = base ** BigInt(guess);
-
     if (lowerBound > value) return guess - 1;
     if (lowerBound * base <= value) return guess + 1;
     return guess;
@@ -210,15 +202,28 @@ export function log(value, b) {
  *
  * @param {bigint} value
  * @returns {Int8Array}
- * @see https://coolaj86.com/articles/convert-js-bigints-to-typedarrays/
  */
 export function toByteArray(value) {
-    let hex = bnToHex(value);
-    if (hex.length & 1) hex = '0' + hex;
-    const len = hex.length >> 1;
-    const arr = new Int8Array(len);
-    for (let i = 0, j = 0; i < len; i += 1, j += 2) {
-        arr[i] = parseInt(hex.slice(j, j + 2), 16);
+    const length = (bitLength(value) >> 3) + 1;
+    let size = 6;
+    while (size < length) size *= 2;
+    let chunks = [BigInt.asUintN(length * 8, value)];
+    while (size > 6) {
+        size /= 2;
+        const bits = BigInt(size * 8);
+        chunks = chunks.flatMap(c => [
+          BigInt.asUintN(size * 8, c),
+          c >> bits
+        ]);
+    }
+    const arr = new Int8Array(length);
+    let i = length - 1;
+    for (const chunk of chunks) {
+        let n = Number(chunk);
+        for (let j = 0; j < size && i >= 0; ++j, --i) {
+            arr[i] = n;
+            n = Math.floor(n / 256);
+        }
     }
     return arr;
 }
@@ -228,76 +233,20 @@ export function toByteArray(value) {
  *
  * @param {number[] | ArrayLike<number>} bytes
  * @returns {bigint}
- * @see https://coolaj86.com/articles/convert-js-bigints-to-typedarrays/
  */
 export function fromByteArray(bytes) {
-    const hex = new Array(bytes.length);
-    Uint8Array.from(bytes).forEach((n, i) => {
-        const h = n.toString(16);
-        hex[i] = h.length & 1 ? '0' + h : h;
-    });
-    return hexToBn(hex.join(''));
-}
-
-/**
- * @private
- * @param {string} str
- * @returns {string}
- */
-function bitFlip(str) {
-    return Array.from(str, i => i === '0' ? '1' : '0').join('')
-}
-
-/**
- * @private
- * @param {bigint} bn
- * @returns {bigint}
- * @see https://coolaj86.com/articles/convert-decimal-to-hex-with-js-bigints/
- */
-function bitNot(bn) {
-    let bin = (-bn).toString(2)
-    while (bin.length % 8) bin = '0' + bin;
-    const prefix = bin[0] === '1' && bin.slice(1).includes('1')
-        ? '11111111' : ''
-    return BigInt('0b' + prefix + bitFlip(bin)) + 1n;
-}
-
-/**
- * @private
- * @param {string} hex
- * @returns {number}
- */
-function highByte(hex) {
-    return parseInt(hex.slice(0, 2), 16);
-}
-
-/**
- * @private
- * @param {string} hex
- * @returns {bigint}
- * @see https://coolaj86.com/articles/convert-hex-to-decimal-with-js-bigints/
- */
-function hexToBn(hex) {
-    if (hex.length & 1) hex = '0' + hex;
-    let bn = BigInt('0x' + hex);
-    if (highByte(hex) & 128) {
-        // manually perform two's complement (flip bits, add one)
-        // (because JS binary operators are incorrect for negatives)
-        bn = -(BigInt('0b' + bitFlip(bn.toString(2))) + 1n);
+    let chunks = [];
+    for (let end = bytes.length; end > 0; end -= 6) {
+        let n = 0;
+        for (let i = Math.max(end - 6, 0); i < end; ++i) n = n * 256 + (bytes[i] & 255);
+        chunks.push(BigInt(n));
     }
-    return bn;
-}
-
-/**
- * @private
- * @param {bigint} bn
- * @returns {string}
- * @see https://coolaj86.com/articles/convert-decimal-to-hex-with-js-bigints/
- */
-function bnToHex(bn) {
-    const pos = bn >= 0n;
-    let hex = (pos ? bn : bitNot(bn)).toString(16);
-    if (hex.length & 1) hex = '0' + hex;
-    if (pos && (highByte(hex) & 128)) hex = '00' + hex;
-    return hex;
+    for (let bits = 48n; chunks.length > 1; bits *= 2n) {
+        const merged = [];
+        for (let i = 0; i < chunks.length; i += 2) {
+            merged.push(((chunks[i + 1] ?? 0n) << bits) | chunks[i]);
+        }
+        chunks = merged;
+    }
+    return BigInt.asIntN(bytes.length * 8, chunks[0]);
 }

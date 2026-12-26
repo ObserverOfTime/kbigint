@@ -16,6 +16,7 @@ expect class KBigInt : Comparable<KBigInt> {
      * Convert a [ByteArray] to a [KBigInt].
      *
      * @since 0.3.0
+     * @throws [IllegalArgumentException] if the array is empty
      */
     constructor(bytes: ByteArray)
 

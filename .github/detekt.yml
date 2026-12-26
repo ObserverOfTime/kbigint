@@ -23,6 +23,7 @@ style:
       - "0"
       - "1"
       - "2"
+      - "8"
       - "10"
     ignoreAnnotated:
       - Test

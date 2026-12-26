@@ -22,8 +22,14 @@ actual class KBigInt private constructor(private var value: BigInteger) : Compar
      * Convert a [ByteArray] to a [KBigInt].
      *
      * @since 0.3.0
+     * @throws [IllegalArgumentException] if the array is empty
      */
-    actual constructor(bytes: ByteArray) : this(BigInteger(bytes))
+    @Suppress("detekt:UseRequire")
+    @Throws(IllegalArgumentException::class)
+    actual constructor(bytes: ByteArray) : this(
+        if (bytes.isNotEmpty()) BigInteger(bytes)
+        else throw IllegalArgumentException("Empty array")
+    )
 
     /**
      * The sign of the value.
