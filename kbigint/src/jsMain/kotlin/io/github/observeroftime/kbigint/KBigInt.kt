@@ -294,10 +294,6 @@ actual class KBigInt private constructor(@JsExternalArgument private var value: 
         return KBigInt(KBigIntUtils.sqrt(value))
     }
 
-    /** Compute the two's-complement of the value. */
-    @Deprecated("Use the not operator instead", ReplaceWith("!this"))
-    actual fun inv() = not()
-
     /** Get the absolute value. */
     actual fun abs() = KBigInt(KBigIntUtils.abs(value))
 

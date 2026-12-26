@@ -253,10 +253,6 @@ actual class KBigInt private constructor(private var value: BigInteger) : Compar
     @Throws(ArithmeticException::class)
     actual fun modInverse(m: KBigInt) = KBigInt(value.modInverse(m.value))
 
-    /** Compute the two's-complement of the value. */
-    @Deprecated("Use the not operator instead", ReplaceWith("!this"))
-    actual fun inv() = not()
-
     /** Get the absolute value. */
     actual fun abs() = KBigInt(value.abs())
 

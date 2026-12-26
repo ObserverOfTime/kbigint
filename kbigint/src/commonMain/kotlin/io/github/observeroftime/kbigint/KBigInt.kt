@@ -1,7 +1,6 @@
 package io.github.observeroftime.kbigint
 
 /** A multiplatform implementation of a big integer. */
-@Suppress("unused")
 expect class KBigInt : Comparable<KBigInt> {
     /** Convert a [String] to a [KBigInt]. */
     constructor(number: String)
@@ -165,10 +164,6 @@ expect class KBigInt : Comparable<KBigInt> {
      * @throws [ArithmeticException] if [m] is not positive or the value is not invertible
      */
     fun modInverse(m: KBigInt): KBigInt
-
-    /** Compute the two's-complement of the value. */
-    @Deprecated("Use the not operator instead", ReplaceWith("!this"))
-    fun inv(): KBigInt
 
     /** Get the absolute value. */
     fun abs(): KBigInt

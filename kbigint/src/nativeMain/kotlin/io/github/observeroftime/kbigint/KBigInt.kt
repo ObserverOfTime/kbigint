@@ -11,7 +11,7 @@ import net.libtom.libtommath.*
 @ObjCName("KBigInt")
 @OptIn(ExperimentalForeignApi::class, ExperimentalObjCName::class)
 actual class KBigInt private constructor(private var value: mp_int) : Comparable<KBigInt> {
-    @Suppress("unused") // false positive
+    @Suppress("unused")
     private constructor() : this(nativeHeap.alloc<mp_int>())
 
     @Suppress("unused")
@@ -481,15 +481,6 @@ actual class KBigInt private constructor(private var value: mp_int) : Comparable
             else -> throw IllegalStateException(mp_error_to_string(err)?.toKString())
         }
     }
-
-    /**
-     * Compute the two's-complement of the value.
-     *
-     * @throws [IllegalStateException] if the operation fails
-     */
-    @Suppress("unused") // deprecating not enough I guess
-    @Deprecated("Use the not operator instead", ReplaceWith("!this"))
-    actual fun inv() = not()
 
     /**
      * Get the absolute value.
